@@ -1,0 +1,19 @@
+FREQUENTLY ASKED QUESTIONS
+
+Q: How do I cancel my subscription?
+A: Go to Account Settings > Subscription > Cancel Subscription. You'll retain access until the end of your current billing period.
+
+Q: Can I pause my subscription instead of canceling?
+A: Yes, Pro and Premium plans can be paused for up to 3 months. Basic plan does not support pausing.
+
+Q: What payment methods are accepted?
+A: We accept all major credit cards, PayPal, and Apple Pay.
+
+Q: Will I be notified before my trial ends?
+A: Yes, we send an email reminder 2 days before your free trial converts to a paid subscription.
+
+Q: How do I update my payment method?
+A: Go to Account Settings > Billing > Payment Method.
+
+Q: Can I get an invoice for my subscription?
+A: Yes, invoices are available under Account Settings > Billing > Invoice History.

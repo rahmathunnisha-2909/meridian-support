@@ -1,0 +1,8 @@
+.env
+__pycache__/
+support.db
+tickets.json
+refunds.json
+eval_tickets.json
+eval_refunds.json
+eval_audit.db

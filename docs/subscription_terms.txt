@@ -1,0 +1,18 @@
+SUBSCRIPTION TERMS
+
+Plans:
+- Basic: $9.99/month
+- Pro: $19.99/month
+- Premium: $29.99/month
+
+Billing Cycle:
+Subscriptions renew automatically every month on the same date you signed up. You will be charged automatically unless you cancel before the renewal date.
+
+Cancellation:
+You can cancel anytime from your account settings. Cancellation takes effect at the end of your current billing period — you will not be charged again, but you will not receive a prorated refund for the current period.
+
+Free Trial:
+New users get a 7-day free trial. If you cancel before the trial ends, you will not be charged. If you do not cancel, your card will be charged automatically when the trial ends.
+
+Plan Changes:
+You can upgrade or downgrade your plan anytime. Upgrades take effect immediately (prorated charge applied). Downgrades take effect at the start of your next billing cycle.

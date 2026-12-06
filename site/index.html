@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meridian Support: an AI support assistant with guardrails</title>
+<meta name="description" content="An AI support assistant that answers from policy documents and takes real actions, with safety rules enforced in code, human approval for risky refunds, and a full audit trail.">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Serif:wght@600;700&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#E4E9E1;--panel:#F6F8F3;--ink:#1B2740;--muted:#5F685F;--line:#CBD3C8;--accent:#1B2740;--on:#F6F8F3;--ok:#1E6B45;--warn:#8A5A00;--bad:#A3262A;--stamp:#B0202E;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#151A22;--panel:#1D232D;--ink:#E7EAE2;--muted:#9AA39B;--line:#2C3541;--accent:#9DB7E8;--on:#11182A;--ok:#86D3A3;--warn:#F0C363;--bad:#F29A9C;--stamp:#EF7A80}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans",system-ui,sans-serif}
+a{color:inherit}.wrap{max-width:1040px;margin:0 auto;padding:0 24px}
+:focus-visible{outline:2px solid var(--stamp);outline-offset:3px}
+.hero{position:relative;overflow:hidden;padding:84px 0 72px}
+.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;filter:blur(80px);z-index:0;opacity:.35}
+.hero::before{width:480px;height:480px;left:-140px;top:-120px;background:#2F5FC4;animation:d1 18s ease-in-out infinite alternate}
+.hero::after{width:420px;height:420px;right:-120px;bottom:-140px;background:#1FA39A;animation:d2 22s ease-in-out infinite alternate}
+@keyframes d1{to{transform:translate(120px,90px)}}@keyframes d2{to{transform:translate(-140px,-80px)}}
+.hero .wrap{position:relative;z-index:1}
+.tag{font:500 13px "IBM Plex Mono",monospace;color:var(--muted);margin:0 0 14px}
+h1{font:700 clamp(34px,6vw,60px)/1.08 "IBM Plex Serif",Georgia,serif;margin:0 0 18px;max-width:15em}
+.sub{font-size:19px;color:var(--muted);max-width:36em;margin:0 0 28px}
+.cta{display:flex;gap:12px;flex-wrap:wrap}
+.btn{display:inline-block;padding:12px 22px;border-radius:10px;background:var(--accent);color:var(--on);text-decoration:none;font-weight:500;transition:transform .15s}
+.btn:hover{transform:translateY(-2px)}.btn.alt{background:none;color:var(--ink);border:1px solid var(--ink)}
+.status{display:inline-flex;align-items:center;gap:10px;margin:22px 0 0;font-size:14px;color:var(--muted)}
+.status i{width:10px;height:10px;border-radius:50%;background:var(--muted)}
+.status.wait i{background:var(--warn);animation:pulse 1.2s infinite}.status.ok i{background:var(--ok)}.status.bad i{background:var(--bad)}
+@keyframes pulse{50%{opacity:.25}}
+section{padding:44px 0}h2{font:700 28px "IBM Plex Serif",Georgia,serif;margin:0 0 18px}
+.video{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000;aspect-ratio:16/9}.video video,.video iframe{width:100%;height:100%;border:0;display:block}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px}
+.card h3{margin:0 0 8px;font:600 18px "IBM Plex Serif",Georgia,serif}.card p{margin:0;color:var(--muted);font-size:15px}
+.arch{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;overflow-x:auto}
+.arch svg{min-width:640px;width:100%;height:auto}.arch text{fill:var(--ink);font:500 13px "IBM Plex Mono",monospace}.arch .s{fill:var(--muted);font-size:11px}
+.arch rect{fill:var(--bg);stroke:var(--line)}.arch .g rect{stroke:var(--stamp);stroke-width:2}.arch path{stroke:var(--muted);fill:none}
+.note{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 22px;color:var(--muted);font-size:15px}
+footer{padding:36px 0 56px;color:var(--muted);font-size:14px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}.hero{padding:56px 0 48px}}
+@media(prefers-reduced-motion:reduce){.hero::before,.hero::after,.status.wait i{animation:none}.btn{transition:none}}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <p class="tag">Meridian Support, a fictional company</p>
+  <h1>An AI support assistant you can actually trust with money.</h1>
+  <p class="sub">It answers from policy documents and takes real actions. Every safety rule lives in code, risky refunds wait for a human, and everything it does is on the record.</p>
+  <div class="cta"><a class="btn" id="launch" href="#" target="_blank" rel="noopener">Launch the live demo</a><a class="btn alt" id="repo" href="#" target="_blank" rel="noopener">View the code</a></div>
+  <p class="status" id="status" role="status"><i></i><span id="stxt">Checking the live demo...</span></p>
+</div></header>
+<main class="wrap">
+  <section id="vid" hidden><h2>See it in 30 seconds</h2><div class="video" id="vbox"></div></section>
+  <section><h2>What makes it different</h2><div class="grid">
+    <div class="card"><h3>Rules in code, not prompts</h3><p>Ownership checks, the $50 auto-approval limit and the refund ledger are enforced by the tools themselves, so no clever message can talk the assistant past them. Over 100 automated checks prove it.</p></div>
+    <div class="card"><h3>Humans decide the risky parts</h3><p>Large refunds become tickets. A manager approves with a press-and-hold stamp, and the customer's receipt updates live. Every action lands in an append-only audit log.</p></div>
+    <div class="card"><h3>Built to be inspected</h3><p>A developer console shows the real network calls, the raw tool JSON, a timing waterfall and a live pipeline that turns red when a guardrail refuses an action.</p></div>
+  </div></section>
+  <section><h2>How a request flows</h2><div class="arch">
+    <svg viewBox="0 0 720 120" role="img" aria-label="Browser, server, agent, guardrails, database">
+      <g><rect x="4" y="30" width="116" height="54" rx="10"/><text x="62" y="54" text-anchor="middle">Browser</text><text class="s" x="62" y="72" text-anchor="middle">chat + console</text></g>
+      <g><rect x="150" y="30" width="116" height="54" rx="10"/><text x="208" y="54" text-anchor="middle">Server</text><text class="s" x="208" y="72" text-anchor="middle">signed login</text></g>
+      <g><rect x="296" y="30" width="116" height="54" rx="10"/><text x="354" y="54" text-anchor="middle">Agent</text><text class="s" x="354" y="72" text-anchor="middle">streams replies</text></g>
+      <g class="g"><rect x="442" y="30" width="116" height="54" rx="10"/><text x="500" y="54" text-anchor="middle">Guardrails</text><text class="s" x="500" y="72" text-anchor="middle">rules in code</text></g>
+      <g><rect x="588" y="30" width="116" height="54" rx="10"/><text x="646" y="54" text-anchor="middle">Database</text><text class="s" x="646" y="72" text-anchor="middle">audit trail</text></g>
+      <path d="M120 57h30M266 57h30M412 57h30M558 57h30"/>
+    </svg></div></section>
+  <section><div class="note"><b>Trying it:</b> create your own account or step into one of the demo stories. This is a free demo, so the first load can take about a minute, and accounts may be reset when it sleeps. Please use a throwaway password.</div></section>
+</main>
+<footer><div class="wrap">Built as a portfolio project. No real payments are made, and all customers are fictional.</div></footer>
+<script>
+const APP_URL="https://YOUR-APP.onrender.com",REPO_URL="https://github.com/YOUR-NAME/YOUR-REPO",VIDEO_URL="";
+const $=s=>document.querySelector(s),st=$('#status'),tx=$('#stxt'),unset=u=>u.includes('YOUR-');
+$('#launch').href=APP_URL;$('#repo').href=REPO_URL;
+if(VIDEO_URL){$('#vid').hidden=false;$('#vbox').innerHTML=/\.(mp4|webm)$/i.test(VIDEO_URL)?'<video controls preload="metadata" src="'+VIDEO_URL+'"></video>':'<iframe src="'+VIDEO_URL+'" allowfullscreen title="Demo video"></iframe>'}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function wake(){
+  if(unset(APP_URL)){tx.textContent='Live demo address not set yet.';return}
+  const t0=Date.now();st.className='status wait';tx.textContent='Waking the live demo. This can take up to a minute.';
+  while(Date.now()-t0<120000){
+    try{const r=await fetch(APP_URL+'/api/health',{cache:'no-store'});const j=await r.json();if(j.ok){st.className='status ok';tx.textContent='The live demo is ready.';return}}catch(e){}
+    await sleep(4000);
+  }
+  st.className='status bad';tx.textContent='The demo is taking longer than usual. You can still try the launch button or watch the video.';
+}
+wake();
+</script>
+</body>
+</html>
