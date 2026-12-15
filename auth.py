@@ -7,6 +7,7 @@ import hashlib
 from fastapi import Cookie, Depends, HTTPException, Response
 import audit
 import accounts
+import mailer
 
 COOKIE = "session"
 TTL = 8 * 3600
@@ -50,6 +51,8 @@ def login(email, password, response: Response):
         audit.log(email, "login_failed", "", "denied")
         raise HTTPException(401, "Incorrect email or password.")
     _fails.pop(email, None)
+    if not user.get("verified", True):
+        raise HTTPException(403, "Please verify your email first. We can send you a new code.")
     token = _sign({"email": email, "role": user["role"], "exp": time.time() + TTL})
     response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=TTL,
                         secure=os.getenv("COOKIE_SECURE") == "1")
@@ -91,15 +94,57 @@ def _signup_allowed(ip):
     return True
 
 
+_emails = {"day": "", "count": 0}  # emails sent today, to protect the email provider's free quota
+
+
+def _send_code(email):
+    today = time.strftime("%Y-%m-%d")
+    if _emails["day"] != today:
+        _emails.update(day=today, count=0)
+    if _emails["count"] >= int(os.getenv("EMAIL_DAILY_LIMIT", "80")):
+        raise HTTPException(429, "Verification emails are paused for today. Please try again tomorrow.")
+    _emails["count"] += 1
+    try:
+        code = accounts.issue_code(email)
+    except accounts.Throttled as e:
+        raise HTTPException(429, str(e))
+    try:
+        mailer.send(email, "Your Meridian Support verification code",
+                    f"Your verification code is {code}.\n\nIt expires in 15 minutes. "
+                    "If you did not create an account, you can ignore this email.")
+    except mailer.MailError as e:
+        raise HTTPException(502 if e.configured else 503, str(e))
+
+
 def signup(email, password, name, response: Response, ip="unknown"):
+    """Create an unverified account and email a code. The person is NOT signed in until they verify."""
     if not _signup_allowed(ip):
         raise HTTPException(429, "Too many accounts were created recently. Please try again later.")
     try:
         user = accounts.create_user(email, password, name, reserved=set(USERS))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    token = _sign({"email": user["email"], "role": "customer", "exp": time.time() + TTL})
+    _send_code(user["email"])
+    audit.log(user["email"], "signup", "", "ok", {})
+    return {"verify": True, "email": user["email"]}
+
+
+def resend(email):
+    """Send a new code to an unverified account. Always answers the same, so it reveals nothing about who has accounts."""
+    user = accounts.find_user(email)
+    if user and not user["verified"]:
+        _send_code(user["email"])
+    return {"sent": True}
+
+
+def verify(email, code, response: Response):
+    email = (email or "").strip().lower()
+    try:
+        ids = accounts.check_code(email, code)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    token = _sign({"email": email, "role": "customer", "exp": time.time() + TTL})
     response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=TTL,
                         secure=os.getenv("COOKIE_SECURE") == "1")
-    audit.log(user["email"], "signup", "", "ok", {"orders": user["orders"]})
-    return {"email": user["email"], "role": "customer"}
+    audit.log(email, "email_verified", "", "ok", {"orders": ids})
+    return {"email": email, "role": "customer"}

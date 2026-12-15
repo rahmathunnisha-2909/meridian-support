@@ -1,4 +1,4 @@
-<!doctype html>
+day<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -193,6 +193,8 @@ h1,h2,h3,.logo,header strong{font-family:"IBM Plex Serif",Georgia,serif}
 @media(prefers-reduced-motion:reduce){#thole{transition:none}}
 .linkbtn{background:none;border:0;color:var(--muted);text-decoration:underline;padding:10px 0 0;font-size:14px}.linkbtn:hover{color:var(--ink)}
 .hint{font-size:12.5px;color:var(--muted);margin:6px 0 0}
+#vbox{display:none}.form.verifying>*:not(#vbox){display:none!important}.form.verifying #vbox{display:block}
+.vrow{display:flex;gap:18px;flex-wrap:wrap}#vcode{font:500 22px "IBM Plex Mono",monospace;letter-spacing:.3em;text-align:center}
 @media(prefers-reduced-motion:reduce){.tape,.empty h2,.suggest button,.row textarea:focus{animation:none!important}}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .skip{position:absolute;left:-999px;top:8px;background:var(--accent);color:var(--on-accent);padding:8px 14px;border-radius:8px;z-index:100}.skip:focus{left:8px}
@@ -249,6 +251,12 @@ body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:-1;bac
     <div class="lerr" id="lerr" role="alert"></div>
     <button class="btn" id="signin">Sign in</button>
     <button class="linkbtn" id="swap" type="button">New here? Create an account</button>
+    <div id="vbox"><h2>Check your email</h2><p>We sent a 6-digit code to <b id="vmail"></b>. It expires in 15 minutes.</p>
+    <label for="vcode">Verification code</label><input id="vcode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456">
+    <div class="lerr" id="verr" role="alert"></div>
+    <button class="btn" id="vgo">Verify and continue</button>
+    <div class="vrow"><button class="linkbtn" id="vresend" type="button">Send a new code</button><button class="linkbtn" id="vback" type="button">Use a different email</button></div>
+    <p class="hint">Not there? Check your spam folder.</p></div>
     <div class="demo">Or step into a story (password for all: demo1234)
       <div class="stories">
         <button class="story" data-e="alice@example.com"><b>Alice</b><span>Has a monthly plan and an annual plan. Wants a refund.</span><small>Try: refund my annual plan, order 1005</small></button>
@@ -300,7 +308,7 @@ function empty(){$('#msgs').innerHTML='<div class="empty"><h2>How can we help?</
 
 function enter(u){if(u.role==='manager')return location.href='/manager';email=u.email;prev=null;MYORDERS=u.orders||[];mineSeen=null;$('#dmsg').textContent='';$('#login').hidden=true;$('#app').hidden=false;$('#who').textContent=email;empty();loadTickets();loadDefense();$('#box').focus();setTimeout(offerTour,1800)}
 async function signIn(e,pw){const em=(e||$('#email').value).trim(),p=pw??$('#password').value;$('#lerr').textContent='';
-  try{const up=!e&&signupMode,r=await fetch(up?'/api/signup':'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,password:p,name:$('#name').value})});const d=await r.json();if(!r.ok)throw new Error(d.detail);enter(d)}
+  try{const up=!e&&signupMode,r=await fetch(up?'/api/signup':'/api/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:em,password:p,name:$('#name').value})});const d=await r.json();if(r.status===403&&/verify/i.test(d.detail||'')){showVerify(em,false);return}if(!r.ok)throw new Error(d.detail);if(d.verify){showVerify(d.email||em);return}enter(d)}
   catch(x){$('#lerr').textContent=x.message==='Failed to fetch'?'Cannot reach the server.':x.message}}
 async function signOut(){const q=$('#tourask');if(q)q.remove();endTour();await fetch('/api/logout',{method:'POST'});email='';prev=null;$('#app').hidden=true;$('#login').hidden=false;$('#password').value=''}
 
@@ -381,10 +389,31 @@ async function loadTickets(){
   }catch{}
 }
 
+let vEmail='',vTimer=null;
+const form=()=>document.querySelector('.form');
+function cool(n){clearInterval(vTimer);const b=$('#vresend');b.disabled=true;b.textContent='Send a new code in '+n+'s';
+  vTimer=setInterval(()=>{n--;if(n<=0){clearInterval(vTimer);b.disabled=false;b.textContent='Send a new code'}else b.textContent='Send a new code in '+n+'s'},1000)}
+function showVerify(em,fresh=true){vEmail=em;form().classList.add('verifying');$('#vmail').textContent=em;$('#vcode').value='';$('#verr').textContent='';$('#vcode').focus();
+  if(fresh)cool(60);else{clearInterval(vTimer);$('#vresend').disabled=false;$('#vresend').textContent='Send a new code'}}
+async function verifyNow(){
+  $('#verr').textContent='';
+  try{const r=await fetch('/api/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:vEmail,code:$('#vcode').value})});
+    const d=await r.json();if(!r.ok){$('#verr').textContent=d.detail||'That did not work.';return}
+    clearInterval(vTimer);form().classList.remove('verifying');enter(d)}
+  catch(x){$('#verr').textContent='Cannot reach the server.'}
+}
+async function resendNow(){
+  $('#verr').textContent='';
+  try{const r=await fetch('/api/resend',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:vEmail})});
+    if(r.ok){$('#verr').textContent='A new code is on its way.';cool(60)}else{const d=await r.json();$('#verr').textContent=d.detail||'Could not send a new code.'}}
+  catch(x){$('#verr').textContent='Cannot reach the server.'}
+}
+$('#vgo').onclick=verifyNow;$('#vresend').onclick=resendNow;$('#vcode').onkeydown=e=>{if(e.key==='Enter')verifyNow()};
+$('#vback').onclick=()=>{clearInterval(vTimer);form().classList.remove('verifying')};
 let signupMode=false;
 $('#swap').onclick=()=>{signupMode=!signupMode;$('#namebox').hidden=!signupMode;$('#hint').hidden=!signupMode;
   $('#ftitle').textContent=signupMode?'Create your account':'Sign in';
-  $('#fsub').textContent=signupMode?'You get a sandbox subscription with two sample orders to try.':'Use the email on your account.';
+  $('#fsub').textContent=signupMode?'We will email you a 6-digit code to confirm your address.':'Use the email on your account.';
   $('#signin').textContent=signupMode?'Create account':'Sign in';
   $('#swap').textContent=signupMode?'Already have an account? Sign in':'New here? Create an account';
   $('#password').setAttribute('autocomplete',signupMode?'new-password':'current-password');$('#lerr').textContent=''};

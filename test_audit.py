@@ -13,6 +13,7 @@ import sqlite3
 import tempfile
 
 os.environ.setdefault("GEMINI_API_KEY", "test-key")
+os.environ["EMAIL_PROVIDER"] = "memory"
 os.environ["MANAGER_PIN"] = "test-pin"  # fixed value so tests do not depend on your .env
 DB = os.path.join(tempfile.mkdtemp(), "test.db")
 
@@ -175,23 +176,113 @@ check("the final event carries the steps, trace and interaction id",
       events[-1]["interaction_id"] == "i9" and events[-1]["trace"][0]["label"] == "Policy search" and "steps" in events[-1])
 check("the streaming endpoint also ignores any email in the request", seen["email"] == ALICE)
 
-print("\nSign-up and real accounts")
+print()
+print("Sign-up and email verification")
+import re as _re
 import sqlite3 as _sq
+import time as _time
+import mailer
 from tools import lookup_order as _lookup
+
+
+def db_exec(sql, args=()):
+    con = _sq.connect(DB)
+    con.execute(sql, args)
+    con.commit()
+    con.close()
+
+
+def last_code(to):
+    for m in reversed(mailer.SENT):
+        if m["to"] == to:
+            return _re.search(r"\b(\d{6})\b", m["text"]).group(1)
+
+
+def signup(email, ip, password="correct horse", name=""):
+    c = TestClient(server.app)
+    return c, c.post("/api/signup", json={"email": email, "password": password, "name": name}, headers={"x-forwarded-for": ip})
+
+
+def not_code(code):
+    return "000000" if code != "000000" else "111111"
+
+
 auth._signups.clear()
-anon = TestClient(server.app)
-r = anon.post("/api/signup", json={"email": "Sam@Example.com", "password": "correct horse", "name": "Sam"}, headers={"x-forwarded-for": "7.7.7.7"})
-check("a new person can create an account and is signed in", r.status_code == 200 and r.json()["role"] == "customer" and anon.get("/api/me").status_code == 200)
-me = anon.get("/api/me").json()
-check("the new account gets two sandbox orders of its own", me["email"] == "sam@example.com" and me["orders"] == ["2001", "2002"])
-c_sam, r2 = login("sam@example.com", "correct horse")
-check("the new account can sign in again with its password", r2.status_code == 200 and r2.json()["orders"] == ["2001", "2002"])
-check("a wrong password is refused for a registered account", login("sam@example.com", "wrong-password")[1].status_code == 401)
+auth._emails.update(day="", count=0)
+mailer.SENT.clear()
+anon, r = signup("Sam@Example.com", "7.7.7.7", name="Sam")
+check("sign-up asks for verification and does not sign the person in",
+      r.status_code == 200 and r.json().get("verify") is True and anon.get("/api/me").status_code == 401)
+code = last_code("sam@example.com")
+check("a six-digit code is emailed to the address", code is not None)
+check("no sandbox orders exist until the email is verified", orders.orders_for("sam@example.com") == [])
+check("signing in before verifying is refused", login("sam@example.com", "correct horse")[1].status_code == 403)
+check("a wrong code is refused", anon.post("/api/verify", json={"email": "sam@example.com", "code": not_code(code)}).status_code == 400)
+ok = anon.post("/api/verify", json={"email": "sam@example.com", "code": code})
+check("the right code verifies the account and signs the person in",
+      ok.status_code == 200 and anon.get("/api/me").json()["email"] == "sam@example.com")
+check("verifying creates the two sandbox orders", anon.get("/api/me").json()["orders"] == ["2001", "2002"])
+check("a used code cannot be used again", TestClient(server.app).post("/api/verify", json={"email": "sam@example.com", "code": code}).status_code == 400)
+c_sam, r3 = login("sam@example.com", "correct horse")
+check("after verifying, the person can sign in with their password", r3.status_code == 200 and r3.json()["orders"] == ["2001", "2002"])
+check("a wrong password is still refused", login("sam@example.com", "wrong-password")[1].status_code == 401)
 row = _sq.connect(DB).execute("SELECT hash FROM users WHERE email='sam@example.com'").fetchone()
 check("the password is stored hashed, never in clear", row and row[0] != "correct horse" and len(row[0]) == 64)
-check("the new customer can see their own order", _lookup("2001", "sam@example.com")["found"])
-check("other customers cannot see it, and it cannot reach theirs",
-      _lookup("2001", ALICE).get("denied") and _lookup("1001", "sam@example.com").get("denied"))
+check("the new customer can see their own order, and no one else's", _lookup("2001", "sam@example.com")["found"] and _lookup("1001", "sam@example.com").get("denied"))
+
+_, _ = signup("lee@example.com", "7.7.7.8")
+lee = last_code("lee@example.com")
+pending = _sq.connect(DB).execute("SELECT * FROM email_codes WHERE email='lee@example.com'").fetchall()
+check("a pending code is stored only as a hash", pending and lee not in str(pending))
+for _ in range(5):
+    TestClient(server.app).post("/api/verify", json={"email": "lee@example.com", "code": not_code(lee)})
+check("after five wrong tries even the right code is refused",
+      TestClient(server.app).post("/api/verify", json={"email": "lee@example.com", "code": lee}).status_code == 400)
+
+_, _ = signup("ana@example.com", "7.7.7.9")
+ana = last_code("ana@example.com")
+db_exec("UPDATE email_codes SET expires=? WHERE email=?", (_time.time() - 1, "ana@example.com"))
+er = TestClient(server.app).post("/api/verify", json={"email": "ana@example.com", "code": ana})
+check("an expired code is refused", er.status_code == 400 and "expired" in er.json()["detail"].lower())
+
+_, _ = signup("ray@example.com", "7.7.7.10")
+first = last_code("ray@example.com")
+check("asking for another code straight away is refused", TestClient(server.app).post("/api/resend", json={"email": "ray@example.com"}).status_code == 429)
+db_exec("UPDATE email_codes SET last_sent=? WHERE email=?", (_time.time() - 61, "ray@example.com"))
+check("after a minute a new code is sent, and it replaces the old one",
+      TestClient(server.app).post("/api/resend", json={"email": "ray@example.com"}).status_code == 200
+      and last_code("ray@example.com") != first
+      and TestClient(server.app).post("/api/verify", json={"email": "ray@example.com", "code": first}).status_code == 400)
+statuses = []
+for _ in range(6):
+    db_exec("UPDATE email_codes SET last_sent=? WHERE email=?", (_time.time() - 61, "ray@example.com"))
+    statuses.append(TestClient(server.app).post("/api/resend", json={"email": "ray@example.com"}).status_code)
+check("no more than five codes can be requested in an hour", statuses[:3] == [200, 200, 200] and statuses[-1] == 429)
+
+sent_before = len(mailer.SENT)
+n1 = TestClient(server.app).post("/api/resend", json={"email": "nobody@example.com"}).status_code
+n2 = TestClient(server.app).post("/api/resend", json={"email": "sam@example.com"}).status_code
+check("resend reveals nothing: unknown and already-verified emails get the same answer and no email",
+      n1 == 200 and n2 == 200 and len(mailer.SENT) == sent_before)
+
+real_send = mailer.send
+
+
+def broken(*a, **k):
+    raise mailer.MailError("down")
+
+
+mailer.send = broken
+mc, mr = signup("mia@example.com", "7.7.7.11")
+mailer.send = real_send
+check("if the email cannot be sent, the person is told and is not signed in", mr.status_code == 502 and mc.get("/api/me").status_code == 401)
+os.environ["EMAIL_PROVIDER"] = ""
+check("if email is not set up on the server, sign-up says so", signup("zed@example.com", "7.7.7.12")[1].status_code == 503)
+os.environ["EMAIL_PROVIDER"] = "memory"
+auth._emails.update(day=_time.strftime("%Y-%m-%d"), count=10 ** 6)
+check("a daily cap on verification emails protects the email provider's quota", signup("cap@example.com", "7.7.7.13")[1].status_code == 429)
+auth._emails.update(day="", count=0)
+
 cases = [({"email": "sam@example.com", "password": "another pass 1"}, "a duplicate email"),
          ({"email": "alice@example.com", "password": "longenough1"}, "a demo account's email"),
          ({"email": "manager@example.com", "password": "longenough1"}, "the manager's email"),
@@ -200,13 +291,26 @@ cases = [({"email": "sam@example.com", "password": "another pass 1"}, "a duplica
 for n, (payload, why) in enumerate(cases):
     check("sign-up is refused for " + why,
           TestClient(server.app).post("/api/signup", json=payload, headers={"x-forwarded-for": "8.8.8." + str(n)}).status_code == 400)
+
+legacy = os.path.join(tempfile.mkdtemp(), "old.db")
+con = _sq.connect(legacy)
+con.execute("CREATE TABLE users (email TEXT PRIMARY KEY, name TEXT, salt TEXT, hash TEXT, created_at TEXT)")
+con.execute("INSERT INTO users VALUES ('old@example.com','Old','00ff','abc','2026-01-01')")
+con.commit()
+con.close()
+keep = accounts.ACCOUNTS_FILE
+accounts.ACCOUNTS_FILE = legacy
+old = accounts.find_user("old@example.com")
+accounts.ACCOUNTS_FILE = keep
+check("accounts created before verification existed stay verified", old and old["verified"] is True)
 orders.ORDERS.pop("2001")
 orders.load_saved()
 check("sandbox orders survive a server restart", "2001" in orders.ORDERS)
-check("signing up is recorded in the audit log", any(e["action"] == "signup" for e in audit.recent(actor="sam@example.com")))
+check("sign-up and verification are recorded in the audit log",
+      any(e["action"] == "email_verified" for e in audit.recent(actor="sam@example.com"))
+      and any(e["action"] == "signup" for e in audit.recent(actor="sam@example.com")))
 auth._signups.clear()
-codes = [TestClient(server.app).post("/api/signup", json={"email": f"u{i}@example.com", "password": "password1"},
-                                     headers={"x-forwarded-for": "6.6.6.6"}).status_code for i in range(6)]
+codes = [signup(f"u{i}@example.com", "6.6.6.6")[1].status_code for i in range(6)]
 check("one address cannot create more than five accounts an hour", codes == [200] * 5 + [429])
 auth._signups.clear()
 

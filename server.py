@@ -60,6 +60,15 @@ class Signup(BaseModel):
     name: str = ""
 
 
+class Verify(BaseModel):
+    email: str
+    code: str
+
+
+class Resend(BaseModel):
+    email: str
+
+
 class Chat(BaseModel):
     message: str
     previous_interaction_id: str | None = None
@@ -140,9 +149,19 @@ def signup(body: Signup, response: Response, request: Request):
     ip = (request.headers.get("cf-connecting-ip")
           or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
           or (request.client.host if request.client else "unknown"))
-    res = auth.signup(body.email, body.password, body.name, response, ip)
+    return auth.signup(body.email, body.password, body.name, response, ip)
+
+
+@app.post("/api/verify")
+def verify(body: Verify, response: Response):
+    res = auth.verify(body.email, body.code, response)
     res["orders"] = orders.orders_for(res["email"])
     return res
+
+
+@app.post("/api/resend")
+def resend(body: Resend):
+    return auth.resend(body.email)
 
 
 @app.post("/api/logout")

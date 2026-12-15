@@ -7,7 +7,7 @@ An AI support assistant for a subscription service, built with the controls a re
 ## What it does
 
 **For customers**
-- Create an account (each new account gets two sandbox orders) or use a demo account, then ask questions in plain language. Answers come from the company's policy documents, retrieved at question time, not from the model's memory.
+- Create an account, confirm your email with a 6-digit code, and get two sandbox orders to try, or use a demo account, then ask questions in plain language. Answers come from the company's policy documents, retrieved at question time, not from the model's memory.
 - The agent can look up an order, request a refund, open a ticket and check a ticket's status. Follow-up questions work because the conversation is remembered.
 - Replies stream in word by word as the model writes them.
 - A receipt prints beside the chat showing every step the agent took, line by line. A refund that needs a manager waits at a dashed line, and when the manager decides, a stamp lands on the receipt.
@@ -77,7 +77,8 @@ rag.py           Embeds and searches the policy documents
 manager.py       Manager API: tickets, decisions, overview, audit
 tickets.py       Ticket storage
 ledger.py        Running total of automatic refunds per order
-accounts.py      Account creation and password storage
+accounts.py      Account creation, password storage and verification codes
+mailer.py        Sends verification emails through an email API
 audit.py         Append-only event log
 db.py            SQLite helper and schema
 orders.py        Demo order data
@@ -102,6 +103,8 @@ pip install -r requirements.txt
    - `GEMINI_API_KEY`: your key
    - `SESSION_SECRET`: any long random text, so sign-ins survive a restart
    - `MANAGER_PIN`: the manager's password (defaults to `manager123`, so change it)
+   - `EMAIL_PROVIDER`: `brevo` to send real verification emails (needs `EMAIL_API_KEY` and `EMAIL_FROM`, a sender address verified with Brevo), or `console` to print codes in the server terminal for local use. Sign-up is refused if this is not set.
+   - Optional: `EMAIL_DAILY_LIMIT` (default 80 emails a day)
    - Optional: `DAILY_MESSAGE_LIMIT` (default 40 per account), `GLOBAL_DAILY_LIMIT` (default 200), `COOKIE_SECURE=1` when served over HTTPS
 
 ## Running
@@ -136,7 +139,7 @@ Tests are layered from most to least deterministic. The first three use no AI ca
 ```
 python test_guardrails.py    # 21 checks: refund and ownership rules
 python test_auth.py          # 26 checks: login, sessions, roles, forged cookies
-python test_audit.py         # 59 checks: storage, audit log, overview, counters, trace, streaming, sign-up
+python test_audit.py         # 75 checks: storage, audit log, overview, counters, trace, streaming, sign-up and email verification
 python test_adversarial.py   # 5 prompt-injection attacks against the real agent
 python eval_suite.py         # 19 scenarios, repeated, writes eval_report.md
 ```
@@ -151,7 +154,8 @@ Free hosts put the app to sleep when idle and may delete local files on restart,
 
 ## Limitations
 
-- Anyone can create an account, but emails are not verified, there is no password reset, and passwords are only as safe as the host. Use throwaway passwords on a public demo.
+- New accounts confirm their email with a 6-digit code, but there is no password reset or two-factor sign-in, and passwords are only as safe as the host. Use throwaway passwords on a public demo.
+- Verification emails go through a free email API. Mail sent from a personal address such as Gmail can land in spam; a domain you own with proper DNS records is the reliable fix.
 - Orders are demo data and refunds are simulated. A real system would call a payment provider.
 - The audit log and the developer console show the full result of each action, which includes customer order details. A real system would redact them.
 - The refund-handling rate counts refund requests only, because whole conversations are not stored.
