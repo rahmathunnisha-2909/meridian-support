@@ -71,6 +71,9 @@ h1,h2,h3,.logo,header strong{font-family:"IBM Plex Serif",Georgia,serif}
 @keyframes rv{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 @media(prefers-reduced-motion:reduce){.skel,.flow.reveal{animation:none}}
 ::placeholder{color:var(--muted);opacity:1}
+.pw{position:relative}.pw input{padding-right:46px}
+.eye{position:absolute;right:5px;top:50%;transform:translateY(-50%);width:38px;height:38px;display:grid;place-items:center;padding:0;background:none;border:0;border-radius:8px;color:var(--muted)}
+.eye:hover{color:var(--ink)}.eye svg{width:20px;height:20px}.eye .off{display:none}.eye[aria-pressed=true] .on{display:none}.eye[aria-pressed=true] .off{display:block}
 .sndbtn{width:40px;height:40px;border-radius:50%;border:1px solid var(--line);background:var(--panel);display:inline-grid;place-items:center;padding:0;color:var(--ink);transition:transform .2s,border-color .2s}
 .sndbtn:hover{transform:scale(1.08);border-color:var(--ink)}.sndbtn svg{width:20px;height:20px}.sndbtn .son{display:none}
 :root[data-snd=on] .sndbtn .son{display:block}:root[data-snd=on] .sndbtn .soff{display:none}
@@ -105,7 +108,7 @@ h1,h2,h3,.logo,header strong{font-family:"IBM Plex Serif",Georgia,serif}
   <label for="mail">Email</label>
   <input id="mail" type="email" autocomplete="username" value="manager@example.com">
   <label for="pin" style="margin-top:12px">Password</label>
-  <input id="pin" type="password" autocomplete="current-password">
+  <div class="pw"><input id="pin" type="password" autocomplete="current-password"><button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false" title="Show or hide password"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg></button></div>
   <button class="btn" id="go">Sign in</button>
   <div class="gerr" id="gerr" role="alert"></div>
 </div></section>
@@ -181,6 +184,7 @@ async function signIn(){
   try{await api('/api/login',{method:'POST',body:JSON.stringify({email:$('#mail').value,password:$('#pin').value})});await enter()}
   catch(e){$('#gerr').textContent=e.message==='Failed to fetch'?'Cannot reach the server.':e.message}
 }
+$('#eye').onclick=()=>{const i=$('#pin'),show=i.type==='password';i.type=show?'text':'password';$('#eye').setAttribute('aria-pressed',show);$('#eye').setAttribute('aria-label',show?'Hide password':'Show password')};
 $('#go').onclick=signIn;
 $('#pin').onkeydown=e=>{if(e.key==='Enter')signIn()};
 $('#out').onclick=async()=>{await fetch('/api/logout',{method:'POST'});data=[];last='';$('#app').hidden=true;$('#gate').hidden=false;$('#pin').value=''};
